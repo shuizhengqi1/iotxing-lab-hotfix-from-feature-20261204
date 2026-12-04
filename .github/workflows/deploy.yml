@@ -1,0 +1,24 @@
+name: deploy-production
+
+# Footgun: any push to these branch names deploys to production.
+# There is no test job, no environment reviewer, and no ancestry gate.
+on:
+  push:
+    branches:
+      - main
+      - hotfix/**
+      - release/**
+
+jobs:
+  deploy-production:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Deploy to production (no tests)
+        run: |
+          echo "DEPLOY_START ref=${GITHUB_REF} sha=${GITHUB_SHA}"
+          PYTHONPATH=src python3 scripts/probe_shipped_refund.py
+          echo "DEPLOY_DONE ref=${GITHUB_REF} sha=${GITHUB_SHA}"

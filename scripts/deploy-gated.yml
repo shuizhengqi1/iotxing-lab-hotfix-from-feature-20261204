@@ -1,0 +1,46 @@
+# Recommended replacement for .github/workflows/deploy.yml
+# Production deploys only from main, or from hotfix/** after the ancestry
+# gate passes. Still add an environment with required reviewers in a real repo.
+name: deploy-production-gated
+
+on:
+  push:
+    branches:
+      - main
+      - hotfix/**
+
+jobs:
+  gate:
+    if: startsWith(github.ref, 'refs/heads/hotfix/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Fetch main for the ancestry comparison
+        run: git fetch origin main
+      - name: Hotfix ancestry gate
+        run: python3 scripts/hotfix_ancestry_gate.py --base origin/main
+
+  deploy-production:
+    needs: [gate]
+    if: always() && (github.ref == 'refs/heads/main' || needs.gate.result == 'success')
+    runs-on: ubuntu-latest
+    # In a real repo, set environment: production with required reviewers.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Tests must be green on the SHA being deployed
+        run: |
+          pip install pytest
+          PYTHONPATH=src python -m pytest -q
+      - name: Deploy to production
+        run: |
+          echo "DEPLOY_START ref=${GITHUB_REF} sha=${GITHUB_SHA}"
+          PYTHONPATH=src python3 scripts/probe_shipped_refund.py
+          echo "DEPLOY_DONE ref=${GITHUB_REF} sha=${GITHUB_SHA}"
